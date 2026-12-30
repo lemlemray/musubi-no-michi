@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#232038">
+<title>結縁 ― むすびの路</title>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.min.js"></script>
+<style>
+:root{--ink:#26223a;--paper:#f6f1e7;--card:#fffaf0;--red:#b03a2e;--red2:#d96c57;--blue:#2f5d8a;--blue2:#6d9bc5;--gold:#c79a2e;--muted:#7a7264;--line:#d8cbae}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{background:#232038}
+body{margin:0;min-height:100svh;color:var(--ink);font-family:system-ui,"Hiragino Sans","Yu Gothic",sans-serif;background:radial-gradient(circle at 15% 0%,rgba(176,58,46,.28),transparent 42%),radial-gradient(circle at 90% 18%,rgba(47,93,138,.30),transparent 44%),radial-gradient(circle at 50% 105%,rgba(199,154,46,.20),transparent 46%),var(--paper)}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.5;background:repeating-linear-gradient(93deg,transparent 0 58px,rgba(38,34,58,.05) 58px 60px,transparent 60px 124px);animation:drift 9s linear infinite}
+@keyframes drift{to{transform:translateX(124px)}}
+#app{position:relative;width:min(560px,100%);margin:0 auto;padding:18px 14px calc(34px + env(safe-area-inset-bottom))}
+.top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;border-bottom:2px solid var(--ink);padding-bottom:10px}
+.brand small{display:block;font-size:9px;letter-spacing:.34em;color:var(--muted);margin-bottom:5px}
+.brand strong{font-size:32px;letter-spacing:.14em;font-weight:800}
+.seal{width:44px;height:44px;border:2px solid var(--red);color:var(--red);display:grid;place-items:center;font-size:13px;line-height:1.1;writing-mode:vertical-rl;letter-spacing:.1em;transform:rotate(2deg);background:rgba(255,250,240,.7);animation:sealfloat 4s ease-in-out infinite}
+@keyframes sealfloat{50%{transform:rotate(-2deg) translateY(-3px)}}
+.sub{color:#4c4636;line-height:1.8;margin:12px 0 4px;font-size:15px}
+.rule{background:rgba(255,250,240,.92);border:2px solid var(--ink);border-radius:14px;padding:13px 15px;line-height:1.9;font-size:15px;margin:12px 0;box-shadow:0 12px 30px rgba(38,34,58,.12)}
+.rule b.r{color:var(--red)}.rule b.b{color:var(--blue)}.rule b.g{color:var(--gold)}
+.panel{background:rgba(255,250,240,.92);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0;box-shadow:0 12px 30px rgba(38,34,58,.10)}
+button{font:inherit;cursor:pointer;min-height:50px;border-radius:10px;border:2px solid var(--ink);background:#fff;color:var(--ink);padding:10px 14px;font-weight:700}
+button.primary{background:var(--ink);color:#fff8ea;border-color:var(--ink)}
+button:disabled{opacity:.4;cursor:not-allowed}
+.row{display:flex;gap:9px;flex-wrap:wrap}.row>*{flex:1}
+input{font:inherit;width:100%;min-height:50px;border:2px solid var(--ink);border-radius:10px;padding:10px;text-transform:uppercase;letter-spacing:.3em;text-align:center;background:#fff}
+.legend{font-size:13px;color:var(--muted);line-height:1.8}
+#status{font-size:16px;line-height:1.8;min-height:3.4em;font-weight:600}
+.scorebar{display:flex;gap:10px;margin:10px 0}
+.score{flex:1;background:rgba(255,250,240,.94);border-radius:12px;padding:9px 12px;border-top:6px solid var(--red);box-shadow:0 8px 22px rgba(38,34,58,.10)}
+.score.s1{border-top-color:var(--blue);text-align:right}
+.score .who{font-size:13px;color:var(--muted)}
+.score b{font-size:24px}
+.score .dist{font-size:13px;color:var(--muted)}
+.score.turn{outline:3px solid var(--gold);outline-offset:2px}
+#boardFrame{position:relative;padding:16px;border-radius:18px;background:linear-gradient(135deg,rgba(176,58,46,.16),rgba(47,93,138,.16)),#efe6d2;box-shadow:0 16px 38px rgba(38,34,58,.22)}
+#boardFrame:before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:7px;border-radius:4px;background:var(--red)}
+#boardFrame:after{content:"";position:absolute;right:0;top:14px;bottom:14px;width:7px;border-radius:4px;background:var(--red)}
+.edgeTB{position:absolute;left:14px;right:14px;height:7px;border-radius:4px;background:var(--blue)}
+.edgeTB.top{top:0}.edgeTB.bottom{bottom:0}
+#board{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;position:relative;z-index:1}
+.cell{position:relative;aspect-ratio:1;border:2px solid rgba(38,34,58,.20);border-radius:12px;background:rgba(255,253,247,.9);min-height:0;padding:0;overflow:visible}
+.cell:disabled{opacity:1;cursor:default}
+.cell.pickable{box-shadow:inset 0 0 0 2px rgba(199,154,46,.0)}
+.cell.pickable:hover,.cell.pickable:active{box-shadow:inset 0 0 0 3px var(--gold);background:#fff3d6}
+.cell.last{box-shadow:inset 0 0 0 3px var(--gold)}
+.stone{position:absolute;inset:9%;border-radius:50%;pointer-events:none;animation:pop .38s cubic-bezier(.2,1.7,.4,1);display:grid;place-items:center;color:#fff;font-weight:900;font-size:clamp(11px,3.4vw,17px)}
+.stone.p0{background:radial-gradient(circle at 34% 30%,var(--red2),var(--red) 68%);box-shadow:0 5px 12px rgba(176,58,46,.45)}
+.stone.p1{background:radial-gradient(circle at 34% 30%,var(--blue2),var(--blue) 68%);box-shadow:0 5px 12px rgba(47,93,138,.45)}
+@keyframes pop{from{transform:scale(0) rotate(-30deg);opacity:0}}
+.stone.knot{box-shadow:0 0 0 3px var(--gold),0 0 18px rgba(199,154,46,.85);animation:knotpulse 1.2s ease-in-out infinite}
+@keyframes knotpulse{50%{box-shadow:0 0 0 5px var(--gold),0 0 26px rgba(199,154,46,1)}}
+.cell.win .stone{animation:winpulse .8s ease-in-out infinite;animation-delay:calc(var(--wi,0)*90ms)}
+@keyframes winpulse{50%{transform:scale(1.16);filter:brightness(1.35)}}
+#flash{position:fixed;inset:0;display:none;place-items:center;pointer-events:none;z-index:40}
+#flash.show{display:grid}
+#flash .big{font-size:clamp(44px,14vw,84px);font-weight:900;letter-spacing:.12em;color:var(--gold);text-shadow:0 4px 30px rgba(0,0,0,.45),0 0 44px rgba(199,154,46,.7);animation:flashpop 1.15s cubic-bezier(.2,1.4,.3,1) both}
+@keyframes flashpop{0%{transform:scale(.4);opacity:0}25%{transform:scale(1.12);opacity:1}70%{transform:scale(1);opacity:1}100%{transform:scale(1.04);opacity:0}}
+#banner{position:fixed;inset:0;display:none;place-items:center;background:rgba(35,32,56,.5);z-index:30;padding:16px}
+#banner.show{display:grid}
+#banner .card{background:var(--card);border-radius:18px;padding:26px 30px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.35);animation:grow .5s cubic-bezier(.2,1.5,.4,1) both;max-width:92vw}
+@keyframes grow{from{transform:scale(.7);opacity:0}}
+#banner h2{margin:0 0 6px;font-size:30px}
+#banner p{line-height:1.8;margin:6px 0 14px}
+#log{font-size:13px;line-height:1.8;color:#554e3d;max-height:8.5em;overflow:auto;margin:8px 0 0;padding-left:1.2em}
+#soundBtn{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:50;width:52px;height:52px;border-radius:50%;background:var(--ink);color:#f3d27a;border:none;font-size:20px;min-height:52px;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+:focus-visible{outline:4px solid #005fcc;outline-offset:2px}
+.footer{text-align:center;color:#9a8c76;font-size:11px;letter-spacing:.18em;margin-top:22px}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.001s!important;animation-iteration-count:1!important;transition-duration:.001s!important}}
+</style>
+</head>
+<body>
+<main id="app">
+<div class="top"><div class="brand"><small>SHIMAZU KOZO ― GENSHU</small><strong>結縁</strong></div><div class="seal">むすびの路</div></div>
+<p class="sub">むすびの路 ― 石を置くたび、ばらばらの石のあいだに路が顕れてきます。両端が結ばれたとき、路ははじめて意味を持ちます。</p>
+<div class="rule">
+<b>あそび方（対戦）</b><br>
+6×6の盤で、交代で自分の石を1つ置きます。<b class="r">赤は左と右</b>、<b class="b">青は上と下</b>を、自分の石のつながりで結んだら勝ちです（縦・横・ななめ、どれでもつながります）。<br>
+1つの石で、自分の<b>別々の石のかたまりを2つ以上つなぐ</b>と<b class="g">「結び」</b>になり、<b>そのまま、もう1つ置けます</b>。結びが続けば、続けて置けます。相手の路を断ちながら、自分の路を通す読み合いです。
+</div>
+<div class="panel" id="lobby">
+<div class="row"><button type="button" class="primary" id="soloBtn">1人で練習（コンピュータと）</button></div>
+<div class="row" style="margin-top:9px"><button type="button" id="createBtn">部屋を作る（赤・先手）</button></div>
+<div class="row" style="margin-top:9px"><input id="roomInput" maxlength="4" placeholder="部屋コード4文字" aria-label="部屋コード"><button type="button" id="joinBtn">部屋に入る（青）</button></div>
+<p id="netStatus" class="legend">遠くの相手とは「部屋を作る」で出る4文字を伝え合ってください。接続は部屋を作る／入るときに始まります。</p>
+</div>
+<div id="game" hidden>
+<div class="scorebar">
+<div class="score" id="score0"><span class="who">赤（左⇔右）</span><br><b id="name0">あなた</b><div class="dist" id="dist0"></div></div>
+<div class="score s1" id="score1"><span class="who">青（上⇔下）</span><br><b id="name1">相手</b><div class="dist" id="dist1"></div></div>
+</div>
+<p id="status" aria-live="polite"></p>
+<div id="boardFrame"><div class="edgeTB top"></div><div class="edgeTB bottom"></div><div id="board" role="grid" aria-label="6かける6の盤"></div></div>
+<ul id="log"></ul>
+<div class="row" style="margin-top:12px"><button type="button" id="rematchBtn">もう一局</button><button type="button" id="quitBtn">やめて戻る</button></div>
+<p class="legend">赤いふち（左・右）が赤の両端、青いふち（上・下）が青の両端です。金色に光る石は「結び」の石です。点数の代わりに「あと○石でつながる」が両者の距離を表します。</p>
+</div>
+<p class="footer">SHIMAZU KOZO ― MUSUBI NO MICHI</p>
+</main>
+<div id="flash" aria-hidden="true"><div class="big" id="flashText">結び！</div></div>
+<div id="banner"><div class="card"><h2 id="bannerTitle"></h2><p id="bannerText"></p><button type="button" class="primary" id="bannerBtn">もう一局</button></div></div>
+<div id="live" class="sr" aria-live="polite" aria-atomic="true"></div>
+<button type="button" id="soundBtn" aria-label="効果音のオン・オフ">♪</button>
+
+<script id="game-core">
+"use strict";
+/* 結縁 core: connect your two opposite edges. Bridging two or more of your
+   own separate groups with one stone is a "musubi" and grants another stone. */
+var MusubiCore = (function(){
+  var N = 6;
+  function neighbors(i){
+    var x = i % N, y = Math.floor(i / N), out = [], dx, dy, nx, ny;
+    for (dy = -1; dy <= 1; dy++) for (dx = -1; dx <= 1; dx++){
+      if (!dx && !dy) continue;
+      nx = x + dx; ny = y + dy;
+      if (nx >= 0 && nx < N && ny >= 0 && ny < N) out.push(ny * N + nx);
+    }
+    return out;
+  }
+  function createState(first){
+    return { board: new Array(N * N).fill(-1), turn: first ? 1 : 0, first: first ? 1 : 0,
+      winner: -1, winPath: [], musubi: [], musubiCount: [0, 0], moves: 0, bonus: false, last: -1 };
+  }
+  function groupMap(board, player){
+    var g = new Array(N * N).fill(-1), gid = 0, i, q, cur, nb, k;
+    for (i = 0; i < N * N; i++){
+      if (board[i] !== player || g[i] >= 0) continue;
+      q = [i]; g[i] = gid;
+      while (q.length){
+        cur = q.pop(); nb = neighbors(cur);
+        for (k = 0; k < nb.length; k++) if (board[nb[k]] === player && g[nb[k]] < 0){ g[nb[k]] = gid; q.push(nb[k]); }
+      }
+      gid++;
+    }
+    return g;
+  }
+  function adjacentGroups(board, player, i){
+    if (board[i] !== -1) return 0;
+    var g = groupMap(board, player), seen = {}, nbs = neighbors(i), count = 0, k;
+    for (k = 0; k < nbs.length; k++){
+      if (board[nbs[k]] === player && !seen[g[nbs[k]]]){ seen[g[nbs[k]]] = 1; count++; }
+    }
+    return count;
+  }
+  function onStartEdge(i, player){ return player === 0 ? (i % N === 0) : (Math.floor(i / N) === 0); }
+  function onGoalEdge(i, player){ return player === 0 ? (i % N === N - 1) : (Math.floor(i / N) === N - 1); }
+  function findPath(board, player){
+    var prev = new Array(N * N).fill(-2), q = [], i, cur, nb, k;
+    for (i = 0; i < N * N; i++) if (board[i] === player && onStartEdge(i, player)){ prev[i] = -1; q.push(i); }
+    var head = 0, goal = -1;
+    while (head < q.length){
+      cur = q[head++];
+      if (onGoalEdge(cur, player)){ goal = cur; break; }
+      nb = neighbors(cur);
+      for (k = 0; k < nb.length; k++) if (board[nb[k]] === player && prev[nb[k]] === -2){ prev[nb[k]] = cur; q.push(nb[k]); }
+    }
+    if (goal < 0) return null;
+    var path = [], c = goal;
+    while (c >= 0){ path.push(c); c = prev[c]; }
+    return path.reverse();
+  }
+  function isConnected(board, player){ return !!findPath(board, player); }
+  function applyPlace(state, i){
+    if (state.winner >= 0) return { ok: false, reason: "over" };
+    if (typeof i !== "number" || i < 0 || i >= N * N) return { ok: false, reason: "range" };
+    if (state.board[i] !== -1) return { ok: false, reason: "occupied" };
+    var player = state.turn;
+    var groups = adjacentGroups(state.board, player, i);
+    state.board[i] = player; state.moves++; state.last = i; state.bonus = false;
+    var bridged = groups >= 2;
+    if (bridged){ state.musubi.push(i); state.musubiCount[player]++; }
+    var path = findPath(state.board, player);
+    if (path){ state.winner = player; state.winPath = path; return { ok: true, bridged: bridged, winner: player, bonus: false, groups: groups }; }
+    if (state.board.indexOf(-1) === -1){ state.winner = 2; state.winPath = []; return { ok: true, bridged: bridged, winner: 2, bonus: false, groups: groups }; }
+    if (bridged){ state.bonus = true; return { ok: true, bridged: true, winner: -1, bonus: true, groups: groups }; }
+    state.turn = 1 - player;
+    return { ok: true, bridged: false, winner: -1, bonus: false, groups: groups };
+  }
+  function connectCost(board, player){
+    /* min extra stones needed to connect: own stone costs 0, empty costs 1, opponent is a wall */
+    var dist = new Array(N * N).fill(Infinity), dq = [], i;
+    function cost(i){ return board[i] === player ? 0 : (board[i] === -1 ? 1 : Infinity); }
+    for (i = 0; i < N * N; i++){
+      if (!onStartEdge(i, player)) continue;
+      var c = cost(i); if (c === Infinity) continue;
+      if (c < dist[i]){ dist[i] = c; if (c === 0) dq.unshift(i); else dq.push(i); }
+    }
+    while (dq.length){
+      var cur = dq.shift();
+      if (onGoalEdge(cur, player) && dist[cur] === 0) break;
+      var nb = neighbors(cur), k;
+      for (k = 0; k < nb.length; k++){
+        var cc = cost(nb[k]); if (cc === Infinity) continue;
+        var nd = dist[cur] + cc;
+        if (nd < dist[nb[k]]){ dist[nb[k]] = nd; if (cc === 0) dq.unshift(nb[k]); else dq.push(nb[k]); }
+      }
+    }
+    var best = Infinity;
+    for (i = 0; i < N * N; i++) if (onGoalEdge(i, player) && dist[i] < best) best = dist[i];
+    return best;
+  }
+  function capCost(c){ return c === Infinity ? 40 : c; }
+  function aiChoose(state, player, rng){
+    rng = rng || Math.random;
+    var board = state.board, opp = 1 - player;
+    var baseOwn = capCost(connectCost(board, player)), baseOpp = capCost(connectCost(board, opp));
+    var best = -Infinity, bestMove = -1, i;
+    for (i = 0; i < N * N; i++){
+      if (board[i] !== -1) continue;
+      var groups = adjacentGroups(board, player, i);
+      board[i] = player;
+      var win = isConnected(board, player);
+      var ownAfter = capCost(connectCost(board, player));
+      var oppAfter = capCost(connectCost(board, opp));
+      board[i] = opp;
+      var oppWin = isConnected(board, opp);
+      board[i] = -1;
+      var score = 0;
+      if (win) score += 10000;
+      if (oppWin) score += 5000;
+      score += (baseOwn - ownAfter) * 12;
+      score += (oppAfter - baseOpp) * 5;
+      if (groups >= 2) score += 7; else if (groups === 1) score += 1.5;
+      if (onStartEdge(i, player) || onGoalEdge(i, player)) score += 0.8;
+      if (onStartEdge(i, opp) || onGoalEdge(i, opp)) score += 0.4;
+      score += rng() * 0.6;
+      if (score > best){ best = score; bestMove = i; }
+    }
+    return bestMove;
+  }
+  return { N: N, neighbors: neighbors, createState: createState, groupMap: groupMap,
+    adjacentGroups: adjacentGroups, findPath: findPath, isConnected: isConnected,
+    applyPlace: applyPlace, connectCost: connectCost, aiChoose: aiChoose,
+    onStartEdge: onStartEdge, onGoalEdge: onGoalEdge };
+})();
+if (typeof module !== "undefined" && module.exports) module.exports = MusubiCore;
+</script>
+
+<script>
+"use strict";
+var C = MusubiCore, N = C.N;
+var $ = function(id){ return document.getElementById(id); };
+var myPid = sessionStorage.getItem("musubi-id");
+if (!myPid){ myPid = Math.random().toString(36).slice(2, 10); sessionStorage.setItem("musubi-id", myPid); }
+var state = null, roomCode = "", isHost = false, started = false;
+var clients = [], seenIds = {}, joinTimer = null, heartbeat = null, cpuTimer = null;
+var soundOn = true, audioCtx = null;
+
+function ac(){
+  if (!soundOn) return null;
+  try{
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    return audioCtx;
+  }catch(e){ return null; }
+}
+function tone(freq, dur, vol, delay){
+  var ctx = ac(); if (!ctx) return;
+  var t = ctx.currentTime + (delay || 0);
+  var o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = "sine"; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol || 0.06, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + dur + 0.02);
+}
+function sndPlace(p){ tone(p === 0 ? 392 : 523, 0.16, 0.07); tone(p === 0 ? 587 : 784, 0.14, 0.04, 0.05); }
+function sndMusubi(){ [523, 659, 784, 1046].forEach(function(f, i){ tone(f, 0.22, 0.06, i * 0.07); }); }
+function sndWin(){ [392, 523, 659, 784, 1046, 1318].forEach(function(f, i){ tone(f, 0.35, 0.06, i * 0.1); }); }
+function sndLose(){ [523, 440, 349, 262].forEach(function(f, i){ tone(f, 0.3, 0.05, i * 0.11); }); }
+
+function announce(msg){ var el = $("live"); if (el){ el.textContent = ""; setTimeout(function(){ el.textContent = msg; }, 40); } }
+function flash(text){
+  $("flashText").textContent = text;
+  var f = $("flash"); f.classList.remove("show"); void f.offsetWidth; f.classList.add("show");
+  setTimeout(function(){ f.classList.remove("show"); }, 1200);
+}
+function playerLabel(p){
+  if (!state) return p === 0 ? "赤" : "青";
+  if (state.mode === "solo") return p === 0 ? "あなた（赤）" : "コンピュータ（青）";
+  var mine = state.myPlayer;
+  return p === mine ? "あなた（" + (p === 0 ? "赤" : "青") + "）" : "相手（" + (p === 0 ? "赤" : "青") + "）";
+}
+function logLine(text){
+  var li = document.createElement("li"); li.textContent = text;
+  var log = $("log"); log.prepend(li);
+  while (log.children.length > 8) log.removeChild(log.lastChild);
+}
+function describeMove(player, i, res){
+  var x = (i % N) + 1, y = Math.floor(i / N) + 1;
+  var s = playerLabel(player) + "が " + y + "行" + x + "列 に石を置きました。";
+  if (res && res.bridged) s += "結びです。";
+  return s;
+}
+function render(){
+  if (!state) return;
+  $("lobby").hidden = true; $("game").hidden = false;
+  $("name0").textContent = state.mode === "solo" ? "あなた" : (state.myPlayer === 0 ? "あなた" : "相手");
+  $("name1").textContent = state.mode === "solo" ? "コンピュータ" : (state.myPlayer === 1 ? "あなた" : "相手");
+  [0, 1].forEach(function(p){
+    var cost = state.winner === p ? 0 : C.connectCost(state.board, p);
+    $("dist" + p).textContent = state.winner === p ? "つながりました" :
+      cost === Infinity ? "路が断たれています ／ 結び " + state.musubiCount[p] + " 回" :
+      ("あと " + cost + " 石でつながる ／ 結び " + state.musubiCount[p] + " 回");
+    $("score" + p).classList.toggle("turn", state.winner < 0 && state.turn === p);
+  });
+  var board = $("board"); board.innerHTML = "";
+  var winSet = {}; state.winPath.forEach(function(i){ winSet[i] = 1; });
+  var winOrder = {}; state.winPath.forEach(function(i, k){ winOrder[i] = k; });
+  var myTurn = state.winner < 0 && (state.mode === "solo" ? state.turn === 0 : state.turn === state.myPlayer);
+  for (var i = 0; i < N * N; i++){
+    (function(i){
+      var cell = document.createElement("button");
+      cell.type = "button"; cell.className = "cell";
+      cell.setAttribute("role", "gridcell");
+      var x = (i % N) + 1, y = Math.floor(i / N) + 1, v = state.board[i];
+      cell.setAttribute("aria-label", y + "行" + x + "列、" + (v === -1 ? "空き" : (v === 0 ? "赤の石" : "青の石")));
+      if (v !== -1){
+        var st = document.createElement("span");
+        st.className = "stone p" + v + (state.musubi.indexOf(i) >= 0 ? " knot" : "");
+        if (state.musubi.indexOf(i) >= 0) st.textContent = "結";
+        cell.appendChild(st);
+        cell.disabled = true;
+      } else if (myTurn){ cell.classList.add("pickable"); }
+      else cell.disabled = true;
+      if (state.last === i) cell.classList.add("last");
+      if (winSet[i]){ cell.classList.add("win"); cell.style.setProperty("--wi", winOrder[i]); }
+      cell.addEventListener("click", function(){ onCell(i); });
+      board.appendChild(cell);
+    })(i);
+  }
+  var st = $("status");
+  if (state.winner === 0 || state.winner === 1){
+    st.textContent = playerLabel(state.winner) + "の勝ちです。路がつながりました。";
+  } else if (state.winner === 2){
+    st.textContent = "盤がいっぱいになりました。引き分けです。";
+  } else if (state.bonus && state.turn === (state.mode === "solo" ? 0 : state.myPlayer)){
+    st.textContent = "結びです。あなたが、もう1つ置けます。";
+  } else if (state.bonus){
+    st.textContent = "相手の結びです。相手が、もう1つ置きます。";
+  } else if (myTurn){
+    st.textContent = "あなたの番です。石を置くマスを選んでください。";
+  } else {
+    st.textContent = state.mode === "solo" ? "コンピュータの番です。" : "相手の番です。待っています。";
+  }
+}
+function showBanner(){
+  if (!state || state.winner < 0) return;
+  var mine = state.mode === "solo" ? 0 : state.myPlayer;
+  if (state.winner === 2){
+    $("bannerTitle").textContent = "引き分け";
+    $("bannerText").textContent = "盤がいっぱいになり、どちらの路もつながりませんでした。結び 赤 " + state.musubiCount[0] + " 回 ／ 青 " + state.musubiCount[1] + " 回。";
+  } else {
+    var iWon = state.winner === mine;
+    $("bannerTitle").textContent = iWon ? "つながりました。あなたの勝ち" : "相手の路がつながりました";
+    $("bannerText").textContent = playerLabel(state.winner) + "が両端を結びました。結び 赤 " + state.musubiCount[0] + " 回 ／ 青 " + state.musubiCount[1] + " 回、置いた石 " + state.moves + " 個。";
+    if (state.mode !== "net" || true){ if (iWon) sndWin(); else sndLose(); }
+  }
+  $("banner").classList.add("show");
+  announce($("bannerTitle").textContent + "。" + $("bannerText").textContent);
+}
+function finishIfOver(){ if (state && state.winner >= 0) setTimeout(showBanner, 650); }
+
+function doPlace(player, i){
+  if (!state || state.winner >= 0 || state.turn !== player) return false;
+  var res = C.applyPlace(state, i);
+  if (!res.ok) return false;
+  if (player === (state.mode === "solo" ? 0 : state.myPlayer)) sndPlace(player);
+  else sndPlace(player);
+  logLine(describeMove(player, i, res));
+  if (res.bridged && state.winner < 0){ flash("結び！"); sndMusubi(); }
+  if (state.winner >= 0) flash(state.winner === 2 ? "引き分け" : "つながった！");
+  render();
+  if (state.mode === "net" && isHost) broadcastSnapshotSoon();
+  finishIfOver();
+  maybeCpu();
+  return true;
+}
+function onCell(i){
+  if (!state || state.winner >= 0) return;
+  ac();
+  if (state.mode === "solo"){
+    if (state.turn !== 0) return;
+    doPlace(0, i);
+  } else if (state.mode === "net"){
+    if (state.turn !== state.myPlayer) return;
+    if (isHost) doPlace(state.myPlayer, i);
+    else sendMsg({ k: "place", idx: i, turn: state.moves });
+  }
+}
+function maybeCpu(){
+  if (!state || state.mode !== "solo" || state.winner >= 0 || state.turn !== 1) return;
+  if (cpuTimer) clearTimeout(cpuTimer);
+  cpuTimer = setTimeout(function(){
+    if (!state || state.mode !== "solo" || state.winner >= 0 || state.turn !== 1) return;
+    var mv = C.aiChoose(state, 1, Math.random);
+    if (mv >= 0) doPlace(1, mv);
+  }, 700);
+}
+function startGame(mode, myPlayer, first){
+  state = C.createState(first);
+  state.mode = mode; state.myPlayer = myPlayer;
+  $("banner").classList.remove("show");
+  $("log").innerHTML = "";
+  logLine(playerLabel(first) + "から始まります。");
+  render(); maybeCpu();
+}
+
+/* network (MQTT over WSS, multiple brokers in parallel + dedup) */
+function topic(){ return "shimazu/musubi-no-michi/v1/" + roomCode; }
+function sendMsg(obj){
+  obj.id = Math.random().toString(36).slice(2) + Date.now().toString(36); obj.from = myPid;
+  var payload = JSON.stringify(obj);
+  clients.forEach(function(c){ try{ c.publish(topic(), payload); }catch(e){} });
+}
+function snapshot(){
+  return { k: "state", board: state.board, turn: state.turn, first: state.first, winner: state.winner,
+    winPath: state.winPath, musubi: state.musubi, musubiCount: state.musubiCount,
+    moves: state.moves, bonus: state.bonus, last: state.last };
+}
+function broadcastSnapshot(){ if (state && state.mode === "net" && isHost) sendMsg(snapshot()); }
+function broadcastSnapshotSoon(){ setTimeout(broadcastSnapshot, 300); setTimeout(broadcastSnapshot, 1200); }
+function applySnapshot(m){
+  if (!state || state.mode !== "net" || isHost) return;
+  if (m.moves === state.moves && m.winner === state.winner && m.turn === state.turn) return;
+  var prevMoves = state.moves, prevWinner = state.winner;
+  state.board = m.board; state.turn = m.turn; state.first = m.first; state.winner = m.winner;
+  state.winPath = m.winPath || []; state.musubi = m.musubi || []; state.musubiCount = m.musubiCount || [0, 0];
+  state.moves = m.moves; state.bonus = !!m.bonus; state.last = m.last;
+  if (m.moves > prevMoves && m.last >= 0) sndPlace(state.board[m.last]);
+  if (state.winner >= 0 && prevWinner < 0) flash(state.winner === 2 ? "引き分け" : "つながった！");
+  render(); finishIfOver();
+}
+function connectNet(onReady){
+  var urls = ["wss://broker.emqx.io:8084/mqtt", "wss://broker.hivemq.com:8884/mqtt",
+              "wss://mqtt.eclipseprojects.io:443/mqtt", "wss://test.mosquitto.org:8081/mqtt"];
+  var ready = false;
+  urls.forEach(function(url){
+    try{
+      var c = mqtt.connect(url, { clientId: "mb-" + myPid + "-" + Math.random().toString(36).slice(2, 6), connectTimeout: 8000, reconnectPeriod: 3000 });
+      c.on("connect", function(){ c.subscribe(topic()); if (!ready){ ready = true; onReady(); } });
+      c.on("message", function(t, payload){ onNetMessage(payload.toString()); });
+      c.on("error", function(){});
+      clients.push(c);
+    }catch(e){}
+  });
+}
+function hostStartNewGame(){
+  var first = state && state.winner >= 0 ? 1 - state.first : 0;
+  sendMsg({ k: "start", first: first }); started = true;
+  startGame("net", 0, first); broadcastSnapshotSoon();
+  if (heartbeat) clearInterval(heartbeat);
+  heartbeat = setInterval(function(){ if (state && state.mode === "net" && isHost) broadcastSnapshot(); }, 6000);
+}
+function onNetMessage(text){
+  var msg; try{ msg = JSON.parse(text); }catch(e){ return; }
+  if (!msg || !msg.id || msg.from === myPid || seenIds[msg.id]) return; seenIds[msg.id] = 1;
+  var keys = Object.keys(seenIds); if (keys.length > 400) keys.slice(0, 200).forEach(function(k){ delete seenIds[k]; });
+  if (msg.k === "join" && isHost){
+    if (!started) hostStartNewGame(); else if (state) broadcastSnapshot();
+  } else if (msg.k === "start" && !isHost){
+    if (!started || (state && state.winner >= 0) || !state){
+      started = true; if (joinTimer) clearInterval(joinTimer);
+      startGame("net", 1, msg.first);
+    }
+  } else if (msg.k === "state" && !isHost){ applySnapshot(msg); }
+  else if (msg.k === "rematch" && isHost && state && state.winner >= 0){ hostStartNewGame(); }
+  else if (isHost && state && state.winner < 0 && msg.k === "place"){
+    if (state.turn === 1 && msg.turn === state.moves) doPlace(1, msg.idx);
+  }
+}
+function makeRoomCode(){
+  var s = "ABCDEFGHJKMNPQRSTUVWXYZ23456789", out = "";
+  for (var i = 0; i < 4; i++) out += s[Math.floor(Math.random() * s.length)];
+  return out;
+}
+$("createBtn").addEventListener("click", function(){
+  ac(); roomCode = makeRoomCode(); isHost = true; started = false; state = null;
+  $("netStatus").textContent = "部屋 " + roomCode + " を作りました。相手にこの4文字を伝えてください。相手が入ると始まります。";
+  connectNet(function(){ $("netStatus").textContent = "部屋 " + roomCode + " で待っています。相手が入ると始まります。"; });
+});
+$("joinBtn").addEventListener("click", function(){
+  ac(); var code = $("roomInput").value.trim().toUpperCase();
+  if (code.length !== 4){ $("netStatus").textContent = "4文字の部屋コードを入れてください。"; return; }
+  roomCode = code; isHost = false; started = false; state = null;
+  $("netStatus").textContent = "部屋 " + roomCode + " に接続しています…";
+  connectNet(function(){
+    sendMsg({ k: "join" }); $("netStatus").textContent = "入室を送りました。始まるまでお待ちください。";
+    if (joinTimer) clearInterval(joinTimer);
+    joinTimer = setInterval(function(){ if (!started) sendMsg({ k: "join" }); else clearInterval(joinTimer); }, 2500);
+  });
+});
+$("soloBtn").addEventListener("click", function(){ ac(); startGame("solo", 0, 0); });
+function rematch(){
+  $("banner").classList.remove("show");
+  if (!state) return;
+  if (state.mode === "solo"){ startGame("solo", 0, 1 - state.first); return; }
+  if (isHost) hostStartNewGame();
+  else sendMsg({ k: "rematch" });
+}
+$("rematchBtn").addEventListener("click", rematch);
+$("bannerBtn").addEventListener("click", rematch);
+$("quitBtn").addEventListener("click", function(){ location.reload(); });
+$("soundBtn").addEventListener("click", function(){
+  soundOn = !soundOn;
+  this.textContent = soundOn ? "♪" : "―";
+  this.setAttribute("aria-label", soundOn ? "効果音をオフにする" : "効果音をオンにする");
+  if (soundOn) sndMusubi();
+});
+</script>
+</body>
+</html>
